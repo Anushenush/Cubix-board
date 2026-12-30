@@ -25,6 +25,7 @@
   const app = document.getElementById("app");
   const audio = { context: null };
   let popupSequence = 0;
+  let movementTimer = 0;
   let progress = loadProgress();
   let game = {
     menuSize: progress.lastSize,
@@ -42,12 +43,31 @@
     drag: null,
     popups: [],
     solutionPath: [],
+    movingLine: null,
     lives: 3,
     hintTarget: null,
     hintMessage: "",
   };
   game.solvedRows = evaluateLines(game.grid).solvedRows;
   game.solvedCols = evaluateLines(game.grid).solvedCols;
+
+  function markMovement(move) {
+    if (movementTimer) window.clearTimeout(movementTimer);
+    movementTimer = 0;
+    if (move) {
+      const board = app.querySelector(".board-grid");
+      const gap = board ? parseFloat(window.getComputedStyle(board).columnGap) || 0 : 0;
+      const step = board ? (board.getBoundingClientRect().width + gap) / game.size : 0;
+      game.movingLine = { ...move, step, wrapDistance: step * (game.size - 1) };
+      movementTimer = window.setTimeout(() => {
+        movementTimer = 0;
+        game.movingLine = null;
+        if (game.status !== "TITLE_MENU") render();
+      }, 260);
+    } else {
+      game.movingLine = null;
+    }
+  }
 
   function loadProgress() {
     try {
@@ -322,6 +342,7 @@
   }
 
   function startLevel(size) {
+    markMovement(null);
     game.size = size;
     game.menuSize = size;
     const scramble = createScrambledGrid(size, progress.lastScrambles[size] || "");
@@ -348,6 +369,7 @@
   }
 
   function startGuide(targetSize) {
+    markMovement(null);
     game.postGuideSize = targetSize;
     game.size = 4;
     game.grid = createTutorialGrid();
@@ -404,6 +426,7 @@
       score: game.score,
       moves: game.moves,
       solutionPath: game.solutionPath.map((move) => ({ ...move })),
+      move: { axis, index, direction },
     });
     if (game.history.length > 40) game.history.shift();
     if (game.guideMode === "NONE") {
@@ -417,6 +440,7 @@
     }
     game.hintTarget = null;
     game.hintMessage = "";
+    markMovement({ axis, index, direction });
     game.grid = rotateLine(game.grid, axis, index, direction);
     const nextEvaluation = evaluateLines(game.grid);
     const diff = diffLines(previousEvaluation, nextEvaluation);
@@ -479,6 +503,7 @@
   function undoMove() {
     if (!game.history.length || game.status !== "PLAYING" || game.guideMode !== "NONE") return;
     const previous = game.history.pop();
+    markMovement(previous.move ? { ...previous.move, direction: -previous.move.direction } : null);
     game.grid = previous.grid;
     game.solvedRows = previous.solvedRows;
     game.solvedCols = previous.solvedCols;
@@ -630,7 +655,24 @@
     const tiles = game.grid.flatMap((row, rowIndex) => row.map((tile, colIndex) => {
       const color = COLORS[tile.colorIndex] || COLORS[0];
       const isSolved = solvedRows.has(rowIndex) || solvedCols.has(colIndex);
-      return `<div class="tile${isSolved ? " solved" : ""}" style="--tile-rim:${color.rim};--tile-glow:${color.glow};background:${tileBackground(color)};grid-row:${rowIndex + 1};grid-column:${colIndex + 1}" aria-label="${color.name} tile"></div>`;
+      const movement = game.movingLine;
+      const moving = movement && (movement.axis === "row"
+        ? movement.index === rowIndex
+        : movement.index === colIndex);
+      const wraps = moving && (movement.axis === "row"
+        ? movement.direction < 0 ? colIndex === size - 1 : colIndex === 0
+        : movement.direction < 0 ? rowIndex === size - 1 : rowIndex === 0);
+      const offset = moving
+        ? wraps
+          ? movement.direction * movement.wrapDistance
+          : -movement.direction * movement.step
+        : 0;
+      const movementStyle = moving
+        ? movement.axis === "row"
+          ? `--move-x:${offset}px;--move-y:0`
+          : `--move-x:0;--move-y:${offset}px`
+        : "";
+      return `<div class="tile${isSolved ? " solved" : ""}${moving ? ` moving-${movement.axis}` : ""}" style="--tile-rim:${color.rim};--tile-glow:${color.glow};${movementStyle};background:${tileBackground(color)};grid-row:${rowIndex + 1};grid-column:${colIndex + 1}" aria-label="${color.name} tile"></div>`;
     })).join("");
     const scorePopups = game.popups.map((popup) => {
       const position = popup.axis === "row"

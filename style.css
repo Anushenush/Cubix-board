@@ -574,6 +574,7 @@ p {
   display: grid;
   width: 100%;
   height: 100%;
+  overflow: hidden;
   touch-action: none;
 }
 
@@ -588,6 +589,12 @@ p {
   box-shadow: 0 4px 12px rgba(0, 0, 0, .32), inset 0 1px 1px rgba(255, 255, 255, .32);
   transition: filter .2s ease, box-shadow .2s ease;
   animation: tile-in .22s ease-out both;
+}
+
+.tile.moving-row,
+.tile.moving-col {
+  z-index: 1;
+  animation: tile-slide .24s cubic-bezier(.22, .75, .25, 1) both;
 }
 
 .tile::after {
@@ -743,6 +750,19 @@ p {
 @keyframes tile-in {
   from { opacity: .78; transform: scale(.96); }
   to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes tile-slide {
+  from {
+    opacity: .9;
+    transform: translate(var(--move-x), var(--move-y)) scale(.97);
+    filter: brightness(1.12);
+  }
+  to {
+    opacity: 1;
+    transform: translate(0, 0) scale(1);
+    filter: brightness(1);
+  }
 }
 
 @keyframes guide-pulse {
